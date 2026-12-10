@@ -1,0 +1,19 @@
+{
+  "cliente1988": {
+    "account_status": "active",
+    "settlement_schedule": [
+      {"sale_date": "2026-12-09", "deposit_date": "2026-12-11", "amount": "1250.00", "currency": "BRL", "status": "pending"},
+      {"sale_date": "2026-12-08", "deposit_date": "2026-12-10", "amount": "430.00", "currency": "BRL", "status": "paid"}
+    ],
+    "terminal_diagnostics": {
+      "terminal_id": "DEMO-POS-1988",
+      "connectivity": "wifi_unstable",
+      "hardware_fault": false,
+      "steps": ["Check that the Wi-Fi network is available.", "Restart the terminal and reconnect to the network.", "Try the mobile-data connection if Wi-Fi remains unavailable."]
+    },
+    "recent_transactions": [
+      {"transaction_id": "DEMO-TX-1", "sale_date": "2026-12-09", "amount": "1250.00", "currency": "BRL", "status": "approved", "decline_reason": null},
+      {"transaction_id": "DEMO-TX-2", "sale_date": "2026-12-10", "amount": "85.00", "currency": "BRL", "status": "declined", "decline_reason": "issuer_declined"}
+    ]
+  }
+}

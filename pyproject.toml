@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "getnet-multi-agent-support"
+version = "0.1.0"
+description = "Evidence-grounded Getnet support with FastAPI and LangGraph"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.166.0", "uvicorn==0.49.0", "pydantic==2.13.4",
+  "langgraph==1.3.1", "chromadb==1.5.9", "fastembed==0.9.1",
+  "duckduckgo-search==8.1.1", "openai==3.66.0", "langdetect==1.0.9",
+  "httpx==0.28.1", "PyYAML==6.0.4"
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.0.2"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

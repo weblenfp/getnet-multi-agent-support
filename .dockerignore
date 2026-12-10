@@ -1,0 +1,11 @@
+.venv
+.git
+.env
+.cache
+.chroma
+.pytest_cache
+__pycache__
+**/__pycache__
+*.egg-info
+openspec
+.DS_Store

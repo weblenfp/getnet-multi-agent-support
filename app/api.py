@@ -1,0 +1,61 @@
+from contextlib import asynccontextmanager
+from uuid import uuid4
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from app.contracts import ChatRequest, ChatResponse, ChatService, ProcessingUnavailable, ErrorResponse
+from app.language import detect_language, localized
+
+
+def create_app(service: ChatService | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(application):
+        if service is None:
+            from app.bootstrap import build_service
+            application.state.service = build_service()
+        else:
+            application.state.service = service
+        yield
+
+    application = FastAPI(title="Getnet Multi-Agent Support", lifespan=lifespan)
+    if service is not None:
+        application.state.service = service
+
+    @application.middleware("http")
+    async def request_identifier(request: Request, call_next):
+        request.state.request_id = str(uuid4())
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = request.state.request_id
+        return response
+
+    def error(request, status, code, language):
+        model = getattr(getattr(application.state, "service", None), "model", None)
+        return JSONResponse(status_code=status, content={
+            "request_id": request.state.request_id,
+            "error": {"code": code, "message": localized(code, language, model)},
+            "language": language,
+        })
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc):
+        body = exc.body if isinstance(exc.body, dict) else {}
+        return error(request, 422, "invalid", detect_language(body.get("message", "")))
+
+    @application.exception_handler(ProcessingUnavailable)
+    async def unavailable(request: Request, exc):
+        return error(request, 503, "unavailable", getattr(request.state, "language", "pt"))
+
+    @application.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @application.post("/chat", response_model=ChatResponse,
+                      responses={422: {"model": ErrorResponse}, 503: {"model": ErrorResponse}})
+    def chat(body: ChatRequest, request: Request):
+        request.state.language = detect_language(body.message)
+        return application.state.service.chat(body, request.state.request_id)
+
+    return application
+
+
+app = create_app()

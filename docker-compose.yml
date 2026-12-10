@@ -1,0 +1,22 @@
+services:
+  chat:
+    build:
+      context: .
+      target: runtime
+    image: getnet-support:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      MODEL_TIMEOUT: ${MODEL_TIMEOUT:-25}
+      SEARCH_TIMEOUT: ${SEARCH_TIMEOUT:-8}
+      EMBEDDING_OFFLINE: "true"
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - chroma:/var/lib/getnet/chroma
+    init: true
+    restart: unless-stopped
+volumes:
+  chroma:

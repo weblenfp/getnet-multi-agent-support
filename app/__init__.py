@@ -1,0 +1,1 @@
+"""Getnet support microservice."""

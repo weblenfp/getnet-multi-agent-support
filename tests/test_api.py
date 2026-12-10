@@ -1,0 +1,46 @@
+import pytest
+from fastapi.testclient import TestClient
+from app.api import create_app
+from app.contracts import ChatResponse, ProcessingUnavailable
+
+
+class Stub:
+    calls = 0
+    def chat(self, request, request_id):
+        self.calls += 1
+        return ChatResponse(request_id=request_id, answer="Your request was received.", language="en", route="KNOWLEDGE")
+
+
+@pytest.fixture
+def service():
+    return Stub()
+
+
+def test_contract(service):
+    with TestClient(create_app(service)) as client:
+        r = client.post('/chat', json={"message": "What is Getnet?", "user_id": "cliente1988"})
+    assert r.status_code == 200
+    assert set(r.json()) == {'request_id', 'answer', 'language', 'route', 'sources', 'handoff'}
+    assert r.headers['X-Request-ID'] == r.json()['request_id']
+
+
+@pytest.mark.parametrize('body', [{}, {'message': ' '}, {'message': 123, 'user_id': 'x'},
+    {'message': 'What is Getnet?', 'user_id': ''}, {'message': 'O que é Getnet?', 'user_id': None}])
+def test_invalid(service, body):
+    with TestClient(create_app(service)) as client:
+        r = client.post('/chat', json=body)
+    assert r.status_code == 422
+    assert r.json()['error']['code'] == 'invalid'
+    assert service.calls == 0
+    assert 'input' not in r.text
+
+
+def test_unavailable(service):
+    def fail(*args):
+        raise ProcessingUnavailable()
+    service.chat = fail
+    with TestClient(create_app(service)) as client:
+        for message, language in [('What is Getnet?', 'en'), ('Como funciona a Getnet?', 'pt')]:
+            r = client.post('/chat', json={'message': message, 'user_id': 'cliente1988'})
+            assert r.status_code == 503
+            assert r.json()['language'] == language
