@@ -7,9 +7,11 @@ Request-scoped customer support API built with Python 3.11+, FastAPI, LangGraph,
 ```text
 GuardrailNode → RouterNode → KnowledgeAgent ───────┐
       │             │             │ (HYBRID)     │
-      │             └─────→ CustomerSupportAgent ┤
-      │                                         ↓
-      └── blocked ───────────────→ HumanHandoffNode → ResponseFinalizer → JSON
+      │             └─────→ CustomerSupportAgent ─┤
+      └── blocked ───────────────→ ResponseFinalizer → JSON
+
+KnowledgeAgent / CustomerSupportAgent exit:
+  └─ insufficient evidence / safety escalation → HumanHandoffNode ─┘
 ```
 
 The four specialist/routing nodes are:

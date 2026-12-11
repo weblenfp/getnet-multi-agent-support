@@ -110,7 +110,7 @@ class KnowledgeIndex:
             if current.strip():
                 chunks.append(current.strip())
             for number, text in enumerate(chunks):
-                digest = hashlib.sha256(f'{path.name}:{number}:{raw}'.encode()).hexdigest()
+                digest = hashlib.sha256(f'{path.name}:{number}:{text}'.encode()).hexdigest()
                 ids.append(digest)
                 docs.append(text)
                 metadata.append({"url": str(meta['source_url']), "title": str(meta['title']),

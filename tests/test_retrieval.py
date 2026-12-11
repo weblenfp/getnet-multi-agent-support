@@ -81,3 +81,27 @@ def test_fetch_urls_extracts_html_and_falls_back_on_waf(tmp_path, monkeypatch):
     evidence = index.retrieve('Curated fallback')
     assert evidence and evidence[0].text == 'Curated fallback text.'
     assert evidence[0].source.url == 'https://example.org/crediario'
+
+
+def test_fetch_urls_replaces_existing_markdown_chunk(tmp_path, monkeypatch):
+    docs = tmp_path / 'docs'
+    write_doc(docs, 'Local Markdown content.')
+    index = KnowledgeIndex(tmp_path / 'db', HashEmbeddings())
+    assert index.ingest(docs) == 1
+    local = index.collection.get(include=['documents'])
+    local_id = local['ids'][0]
+    assert local['documents'] == ['Local Markdown content.']
+
+    class HtmlResponse(BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *args): self.close()
+
+    def fake_urlopen(request, timeout):
+        return HtmlResponse(b'<html><body><h1>Live HTML content.</h1></body></html>')
+
+    monkeypatch.setattr('app.retrieval.urlopen', fake_urlopen)
+    assert index.ingest(docs, fetch_urls=True) == 1
+
+    live = index.collection.get(include=['documents'])
+    assert live['documents'] == ['Live HTML content.']
+    assert live['ids'][0] != local_id
