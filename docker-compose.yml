@@ -3,6 +3,8 @@ services:
     build:
       context: .
       target: runtime
+      args:
+        HF_TOKEN: ${HF_TOKEN:-}
     image: getnet-support:local
     ports:
       - "127.0.0.1:8000:8000"

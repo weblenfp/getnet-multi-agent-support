@@ -69,6 +69,7 @@ docker compose down
 ```
 
 The Docker runtime uses the curated corpus and does not fetch URLs during startup.
+At build time, Hugging Face is attempted first; if it is rate-limited, the Dockerfile falls back to the official Qdrant GCS mirror and verifies offline loading. Pass an optional `HF_TOKEN` build argument with `HF_TOKEN=... docker compose build`.
 
 ### Local
 
