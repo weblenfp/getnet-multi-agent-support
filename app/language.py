@@ -46,6 +46,18 @@ def detect_language(text: str) -> str:
         "es": {"cómo", "cuál", "necesito", "mañana", "ayer", "puedo", "está", "tengo"},
     }
     scores = {lang: sum(t in words for t in tokens) for lang, words in hints.items()}
+    # langdetect is easily swayed by English product names in short Portuguese
+    # questions.  Prefer unambiguous Portuguese words/diacritics before asking
+    # the statistical detector to classify a mixed query.
+    portuguese_markers = {
+        "qual", "quais", "como", "não", "nao", "minha", "meu", "preciso",
+        "funciona", "amanhã", "amanha", "ontem", "vendas", "posso", "diferença",
+        "diferenças", "é", "são", "sao",
+    }
+    portuguese_score = sum(token in portuguese_markers for token in tokens)
+    if (portuguese_score and scores["en"] < 2) or (
+            scores["en"] < 2 and re.search(r"(?:ção|ções|[çãõ])", text.lower())):
+        return "pt"
     best = max(scores, key=scores.get)
     if scores[best] >= 2 and list(scores.values()).count(scores[best]) == 1:
         return best

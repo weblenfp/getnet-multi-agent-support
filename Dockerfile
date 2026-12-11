@@ -28,6 +28,8 @@ RUN set -eu; \
         rm -rf /tmp/prepare_embeddings.py /tmp/fastembed-mirror /tmp/fastembed-direct /tmp/fast-paraphrase-multilingual-MiniLM-L12-v2.tar.gz; \
     fi
 COPY data ./data
+COPY docker-entrypoint.sh /usr/local/bin/getnet-entrypoint
+RUN chmod 755 /usr/local/bin/getnet-entrypoint
 RUN useradd --uid 10001 --create-home appuser \
     && mkdir -p /var/lib/getnet/chroma \
     && chown -R appuser:appuser /var/lib/getnet /opt/embeddings
@@ -41,4 +43,4 @@ FROM base AS runtime
 USER appuser
 EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"
-CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+ENTRYPOINT ["/usr/local/bin/getnet-entrypoint"]

@@ -52,6 +52,7 @@ def test_language_detection_defaults_and_mixed():
     assert detect_language('12345 !!!') == 'pt'
     assert detect_language('How does antecipação work with Getnet?') == 'en'
     assert detect_language('Como funciona a antecipação com a Getnet?') == 'pt'
+    assert detect_language('Qual a diferença entre Get Clássica e Get Smart?') == 'pt'
 
 
 def test_bounded_language_repair(components):

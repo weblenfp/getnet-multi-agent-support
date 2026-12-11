@@ -9,9 +9,9 @@ from fastapi.responses import JSONResponse
 from app.contracts import ChatRequest, ChatResponse, ChatService, ProcessingUnavailable, ErrorResponse
 from app.language import detect_language, localized
 from app.metrics import Metrics
+from app.observability import configure_trace_logger
 
-trace = logging.getLogger('getnet.trace')
-trace.setLevel(logging.INFO)
+trace = configure_trace_logger()
 
 
 def create_app(service: ChatService | None = None) -> FastAPI:
@@ -26,6 +26,11 @@ def create_app(service: ChatService | None = None) -> FastAPI:
 
     application = FastAPI(title="Getnet Multi-Agent Support", lifespan=lifespan)
     application.state.metrics = Metrics()
+    configure_trace_logger()
+    # Injected services are used by the in-process test harness, whose caplog
+    # handler intentionally observes records through the logging hierarchy.
+    # The production app (service=None) keeps propagation disabled.
+    trace.propagate = service is not None
     trace.addHandler(application.state.metrics.handler)
     if service is not None:
         application.state.service = service
