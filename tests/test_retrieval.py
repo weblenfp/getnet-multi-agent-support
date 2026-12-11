@@ -1,5 +1,7 @@
 from pathlib import Path
 import socket
+from io import BytesIO
+from urllib.error import HTTPError
 from app.retrieval import KnowledgeIndex
 from tests.helpers import HashEmbeddings
 
@@ -46,3 +48,36 @@ def test_actual_corpus_has_sources(tmp_path):
     index = KnowledgeIndex(tmp_path, HashEmbeddings())
     assert index.ingest(Path('data/knowledge_base')) == 6
     assert any('48' in e.text for e in index.retrieve('crediário installments card issuer'))
+
+
+def test_fetch_urls_extracts_html_and_falls_back_on_waf(tmp_path, monkeypatch):
+    docs = tmp_path / 'docs'
+    write_doc(docs, 'Curated fallback text.')
+
+    class HtmlResponse(BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *args): self.close()
+
+    calls = 0
+
+    def fake_urlopen(request, timeout):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return HtmlResponse(b'<html><head><title>Ignore</title></head><body><h1>Live title</h1>'
+                                b'<p>Live content.</p><script>secret()</script></body></html>')
+        raise HTTPError(request.full_url, 403, 'WAF', {}, None)
+
+    monkeypatch.setattr('app.retrieval.urlopen', fake_urlopen)
+    index = KnowledgeIndex(tmp_path / 'db', HashEmbeddings())
+    assert index.ingest(docs, fetch_urls=True) == 1
+    evidence = index.retrieve('Live content')
+    assert evidence and 'Live title' in evidence[0].text
+    assert 'secret' not in evidence[0].text
+
+    write_doc(docs, 'Curated fallback text.')
+    index = KnowledgeIndex(tmp_path / 'db-fallback', HashEmbeddings())
+    assert index.ingest(docs, fetch_urls=True) == 1
+    evidence = index.retrieve('Curated fallback')
+    assert evidence and evidence[0].text == 'Curated fallback text.'
+    assert evidence[0].source.url == 'https://example.org/crediario'

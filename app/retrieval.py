@@ -1,7 +1,11 @@
-"""Local-only corpus ingestion and persistent vector retrieval."""
+"""Curated corpus ingestion and persistent vector retrieval."""
+import argparse
 import hashlib
+from html.parser import HTMLParser
 import re
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 import chromadb
 from chromadb.config import Settings as ChromaSettings
 import yaml
@@ -22,6 +26,53 @@ class LocalEmbeddings:
         return [vector.tolist() for vector in self.model.embed(texts)]
 
 
+class _TextExtractor(HTMLParser):
+    """Extract readable text while ignoring document chrome and executable content."""
+
+    _ignored = {'head', 'script', 'style', 'template', 'nav', 'footer', 'aside'}
+    _breaks = {'br', 'p', 'div', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'section', 'article'}
+
+    def __init__(self):
+        super().__init__()
+        self._ignored_depth = 0
+        self.parts: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag in self._ignored:
+            self._ignored_depth += 1
+        elif tag in self._breaks and not self._ignored_depth:
+            self.parts.append('\n')
+
+    def handle_endtag(self, tag):
+        tag = tag.lower()
+        if tag in self._ignored and self._ignored_depth:
+            self._ignored_depth -= 1
+        elif tag in self._breaks and not self._ignored_depth:
+            self.parts.append('\n')
+
+    def handle_data(self, data):
+        if not self._ignored_depth:
+            self.parts.append(data)
+
+    def text(self) -> str:
+        lines = (' '.join(line.split()) for line in ''.join(self.parts).splitlines())
+        return '\n'.join(line for line in lines if line).strip()
+
+
+def fetch_url_text(source_url: str, timeout: float = 8.0) -> str | None:
+    """Fetch and extract readable HTML, returning None for expected live-site failures."""
+    request = Request(source_url, headers={'User-Agent': 'getnet-support-corpus/1.0'})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            parser = _TextExtractor()
+            parser.feed(response.read().decode('utf-8', errors='replace'))
+            text = parser.text()
+            return text or None
+    except (HTTPError, URLError, TimeoutError, OSError, UnicodeError):
+        return None
+
+
 class KnowledgeIndex:
     def __init__(self, path: Path, embeddings: Embeddings):
         self.embeddings = embeddings
@@ -32,7 +83,7 @@ class KnowledgeIndex:
             name=f"getnet-{identity}", embedding_function=None,
             metadata={"hnsw:space": "cosine", "embedding_identity": embeddings.identity})
 
-    def ingest(self, directory: Path) -> int:
+    def ingest(self, directory: Path, fetch_urls: bool = False, fetch_timeout: float = 8.0) -> int:
         docs, metadata, ids = [], [], []
         for path in sorted(directory.glob('*.md')):
             raw = path.read_text(encoding='utf-8')
@@ -46,6 +97,8 @@ class KnowledgeIndex:
             if not str(meta['source_url']).startswith('https://'):
                 raise ValueError('Curated sources must be HTTPS URLs')
             body = parts[2].strip()
+            if fetch_urls:
+                body = fetch_url_text(str(meta['source_url']), timeout=fetch_timeout) or body
             # Paragraph-aware bounded chunks preserve context for short curated articles.
             paragraphs = re.split(r'\n\s*\n', body)
             chunks, current = [], ''
@@ -86,11 +139,15 @@ class KnowledgeIndex:
 
 
 def main():
+    parser = argparse.ArgumentParser(description='Ingest the curated Getnet knowledge base.')
+    parser.add_argument('--fetch-urls', action='store_true',
+                        help='attempt live HTML ingestion and fall back to curated Markdown')
+    args = parser.parse_args()
     from app.config import Settings
     settings = Settings.from_env()
     embeddings = LocalEmbeddings(settings.embedding_model, settings.embedding_cache, settings.embedding_offline)
     index = KnowledgeIndex(settings.chroma_path, embeddings)
-    print(f"Indexed {index.ingest(settings.data_dir / 'knowledge_base')} chunks")
+    print(f"Indexed {index.ingest(settings.data_dir / 'knowledge_base', fetch_urls=args.fetch_urls)} chunks")
 
 
 if __name__ == '__main__':
