@@ -38,7 +38,9 @@ def create_app(service: ChatService | None = None) -> FastAPI:
     @application.middleware("http")
     async def request_identifier(request: Request, call_next):
         request.state.request_id = str(uuid4())
-        application.state.metrics.start_request(request.state.request_id)
+        infrastructure_probe = request.url.path in {"/health", "/metrics"}
+        if not infrastructure_probe:
+            application.state.metrics.start_request(request.state.request_id)
         started = monotonic()
         response = None
         try:
@@ -46,13 +48,14 @@ def create_app(service: ChatService | None = None) -> FastAPI:
             return response
         finally:
             if response is not None:
-                trace.info(json.dumps({
-                    'event': 'request', 'request_id': request.state.request_id,
-                    'route': getattr(request.state, 'route', 'UNKNOWN'),
-                    'handoff': getattr(request.state, 'handoff', False),
-                    'status_code': response.status_code,
-                    'latency_ms': round((monotonic() - started) * 1000, 2),
-                }))
+                if not infrastructure_probe:
+                    trace.info(json.dumps({
+                        'event': 'request', 'request_id': request.state.request_id,
+                        'route': getattr(request.state, 'route', 'UNKNOWN'),
+                        'handoff': getattr(request.state, 'handoff', False),
+                        'status_code': response.status_code,
+                        'latency_ms': round((monotonic() - started) * 1000, 2),
+                    }))
                 response.headers["X-Request-ID"] = request.state.request_id
 
     def error(request, status, code, language):

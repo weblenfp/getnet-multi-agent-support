@@ -1,3 +1,5 @@
+import json
+import logging
 import pytest
 from fastapi.testclient import TestClient
 from app.api import create_app
@@ -61,3 +63,20 @@ def test_metrics_reflect_requests_without_pii(service):
     assert metrics['latency_ms']['average'] >= 0
     assert metrics['latency_ms']['p95'] >= 0
     assert 'cliente1988' not in second.text and 'What is Getnet?' not in second.text
+
+
+def test_infrastructure_probes_are_excluded_from_metrics_and_trace(service, caplog):
+    caplog.set_level(logging.INFO, logger='getnet.trace')
+    caplog.clear()
+    with TestClient(create_app(service)) as client:
+        health = client.get('/health')
+        metrics = client.get('/metrics')
+
+    assert health.status_code == 200
+    assert metrics.status_code == 200
+    assert health.headers['X-Request-ID']
+    assert metrics.headers['X-Request-ID']
+    assert metrics.json()['total_requests'] == 0
+    events = [json.loads(record.message) for record in caplog.records
+              if record.name == 'getnet.trace']
+    assert not any(event.get('route') == 'UNKNOWN' for event in events)
