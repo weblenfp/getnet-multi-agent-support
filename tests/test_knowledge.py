@@ -54,6 +54,26 @@ def test_currency_latest_quote_is_accepted_when_quote_is_previous_business_day()
     assert result.evidence
 
 
+def test_mixed_currency_request_cannot_be_misclassified_as_product():
+    class MisclassifyingModel(Model):
+        def structured(self, instruction, payload, schema):
+            if schema is KnowledgePlan:
+                return KnowledgePlan(kind='product', query=payload['message'])
+            return super().structured(instruction, payload, schema)
+
+    class CurrencySearch:
+        def search(self, query):
+            assert 'EUR/BRL' in query
+            return [{'title': 'EUR/BRL exchange rate',
+                     'href': 'https://api.frankfurter.dev/v1/latest?base=EUR&symbols=BRL',
+                     'body': 'EUR/BRL quote date 2026-12-09: 1 EUR = 6.1893 BRL.',
+                     'quote_date': '2026-12-09'}]
+
+    result = KnowledgeAgent(MisclassifyingModel('product', 'unused'), None, CurrencySearch()).run(
+        "When will yesterday's sales be deposited and what is the euro exchange rate today?", NOW)
+    assert not result.missing and result.evidence
+
+
 def test_open_meteo_weather_is_accepted_as_authoritative():
     class WeatherSearch:
         def search(self, query):

@@ -108,6 +108,16 @@ def test_weather_falls_back_to_ddgs_when_open_meteo_fails(monkeypatch):
     assert connection.value[0]['title'] == 'fallback'
 
 
+def test_first_party_currency_lookup_does_not_require_worker_process(monkeypatch):
+    quote = {'title': 'EUR/BRL exchange rate', 'href': 'https://api.frankfurter.dev/v1/latest',
+             'body': 'EUR/BRL quote date 2026-12-09: 1 EUR = 6.1893 BRL.',
+             'quote_date': '2026-12-09'}
+    monkeypatch.setattr('app.search._currency_quote', lambda pair, timeout: quote)
+    monkeypatch.setattr('app.search.get_context', lambda _: (_ for _ in ()).throw(
+        AssertionError('first-party lookups should not spawn a worker')))
+    assert DuckDuckGoSearch().search('EUR/BRL exchange rate quote 2026-12-10') == [quote]
+
+
 def test_failed_search_is_bounded(monkeypatch):
     class Pipe:
         def close(self): pass

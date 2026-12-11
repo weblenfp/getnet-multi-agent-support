@@ -71,14 +71,31 @@ class GuardrailNode:
 class RouterNode:
     def __init__(self, model: Model): self.model = model
 
+    @staticmethod
+    def _has_mixed_intents(message: str) -> bool:
+        """Keep an explicit two-domain request from being collapsed by route ranking."""
+        lowered = message.lower()
+        customer = re.search(
+            r'\b(yesterday|ontem|ayer|settlement|deposit(?:ed|it)?|sales|vendas|receb(?:er|imento))\b',
+            lowered,
+        )
+        knowledge = re.search(
+            r'\b(eur/brl|euro|exchange rate|currency|câmbio|cambio|cotação|cotacao|'
+            r'product|produto|rules|regras|get smart|advance|antecipação|antecipacao)\b',
+            lowered,
+        )
+        return bool(customer and knowledge)
+
     def run(self, state: State) -> dict:
         decision = self.model.structured(
             'You are the Router Agent. Route product explanations and general real-time information '
             'to KNOWLEDGE. Route user-specific settlement, transaction, connectivity, terminal or '
             'account questions to SUPPORT. Route questions requiring both general Getnet knowledge '
-            'and customer records to HYBRID. Do not answer or call specialist tools.',
+            'and customer records to HYBRID, including a settlement question combined with an '
+            'exchange-rate or product-rules question. Do not answer or call specialist tools.',
             {'message': state['message']}, RouteDecision)
-        return {'route': decision.route}
+        route = 'HYBRID' if self._has_mixed_intents(state['message']) else decision.route
+        return {'route': route}
 
 
 class HumanHandoffNode:
@@ -125,11 +142,13 @@ class ResponseFinalizer:
             'For a currency source explicitly labeled as the latest available quote, use it even when '
             'the quote date is the previous business day, and say which quote date applies. '
             'Return supported=false if evidence is insufficient; list only zero-based evidence indices '
-            'actually supporting the answer. Customer-tool results need no web citation.',
+            'actually supporting the answer. Indices refer only to the evidence list, never to customer '
+            'results. If the answer is supported entirely by customer-tool results, source_indices may '
+            'be empty even when other evidence is supplied. Customer-tool results need no web citation.',
             {'message': state['message'], 'now': state['now'].astimezone(LOCAL_ZONE).isoformat(), **facts}, GroundedAnswer)
         indices = list(dict.fromkeys(answer.source_indices))
         if (not answer.supported or any(i < 0 or i >= len(evidence) for i in indices)
-                or (evidence and not indices)):
+                or (evidence and not indices and not customer)):
             return self._handoff_response(state)
         prose = answer.answer
         if detect_language(prose) != language:

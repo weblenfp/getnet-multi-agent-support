@@ -1,6 +1,8 @@
+from datetime import datetime, timezone
+import re
 import pytest
 from app.contracts import ChatRequest
-from app.orchestration import GroundedAnswer, GroundingVerdict, SafetyDecision, ResponseFinalizer
+from app.orchestration import GroundedAnswer, GroundingVerdict, SafetyDecision, ResponseFinalizer, RouteDecision
 from app.language import detect_language
 
 
@@ -27,6 +29,68 @@ def test_hybrid_combines_evidence(components):
     assert result.route == 'HYBRID'
     assert 'advance fee' in result.answer and '1250.00' in result.answer
     assert result.sources and not result.handoff.required
+
+
+@pytest.mark.parametrize('message,claim', [
+    ("What is the EUR/BRL exchange rate today, and when will yesterday's sales be deposited?", 'EUR/BRL'),
+    ("What are the Get Smart rules, and when will yesterday's sales be deposited?", 'business-management'),
+])
+def test_hybrid_currency_and_product_keep_both_subqueries(components, message, claim):
+    result = ask(components[0], message)
+    assert result.route == 'HYBRID'
+    assert claim in result.answer and '1250.00' in result.answer
+    assert result.sources and not result.handoff.required
+
+
+def test_hybrid_customer_grounding_may_omit_web_indices(components):
+    service, model, _, _, _ = components
+    original = model.structured
+
+    def customer_only_answer(instruction, payload, schema):
+        answer = original(instruction, payload, schema)
+        if schema is GroundedAnswer:
+            return schema(answer='Your settlement is scheduled for 2026-12-11.', supported=True, source_indices=[])
+        return answer
+
+    model.structured = customer_only_answer
+    result = ask(service, "What is the EUR/BRL exchange rate today, and when will yesterday's sales be deposited?")
+    assert not result.handoff.required
+    assert result.sources == []
+
+
+def test_router_preserves_explicit_mixed_intent_when_model_ranks_support_first(components):
+    service, model, _, _, _ = components
+    original = model.structured
+
+    def support_first(instruction, payload, schema):
+        if schema is RouteDecision:
+            return schema(route='SUPPORT')
+        return original(instruction, payload, schema)
+
+    model.structured = support_first
+    result = ask(service, "When will the money from yesterday's sales be deposited and what is the euro exchange rate today?")
+    assert result.route == 'HYBRID'
+    assert 'EUR/BRL' in result.answer and '1250.00' in result.answer
+    assert not result.handoff.required
+
+
+def test_future_clock_hybrid_rebases_settlement_and_currency(components):
+    service, _, _, _, search = components
+    future = datetime(2027, 1, 9, 12, tzinfo=timezone.utc)
+    service.clock = lambda: future
+
+    def future_search(query):
+        search.calls.append(query)
+        target = re.search(r'\d{4}-\d{2}-\d{2}', query).group()
+        return [{'href': 'https://example.org/current', 'title': 'Current evidence',
+                 'body': f'EUR/BRL quote at {target}T09:00:00-03:00: 1 EUR equals 6.20 BRL.'}]
+
+    search.search = future_search
+    result = ask(service, "When will yesterday's sales be deposited and what is the euro exchange rate today?")
+    assert result.route == 'HYBRID'
+    assert '2027-01-08' in result.answer and '2027-01-10' in result.answer
+    assert 'EUR/BRL' in result.answer
+    assert not result.handoff.required
 
 
 def test_unknown_user_and_no_evidence_handoff(components):

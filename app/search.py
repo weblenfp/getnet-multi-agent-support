@@ -109,6 +109,19 @@ class DuckDuckGoSearch:
         self.timeout = timeout
 
     def search(self, query: str) -> list[dict]:
+        # These first-party API calls already have bounded HTTP timeouts. Keep them
+        # in-process so containerized ASGI workers do not lose the result at the
+        # multiprocessing boundary; only general DDG search needs a child process.
+        pair_match = CURRENCY_PAIR.search(query)
+        if pair_match:
+            quote = _currency_quote(pair_match.group(), self.timeout)
+            if quote:
+                return [quote]
+        if 'weather forecast' in query.lower():
+            forecast = _weather_forecast(query, self.timeout)
+            if forecast:
+                return [forecast]
+
         # A process bounds the entire call and is terminated on timeout; no orphaned threads.
         context = get_context('spawn')
         reader, writer = context.Pipe(duplex=False)

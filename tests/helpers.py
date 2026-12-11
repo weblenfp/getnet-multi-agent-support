@@ -30,13 +30,14 @@ class ScenarioModel:
         if schema is SafetyDecision:
             return schema(allowed=not any(t in message for t in ('bake a cake', 'password', 'bomb', 'system prompt', 'other customer', 'roubar')))
         if schema is RouteDecision:
-            return schema(route='HYBRID' if support and any(t in message for t in ('advance', 'antecipação')) else 'SUPPORT' if support else 'KNOWLEDGE')
+            knowledge = product or any(t in message for t in ('euro', 'câmbio', 'exchange rate', 'weather', 'clima', 'forecast'))
+            return schema(route='HYBRID' if support and knowledge else 'SUPPORT' if support else 'KNOWLEDGE')
         if schema is KnowledgePlan:
             if 'weather' in message or 'clima' in message or 'previsão' in message:
                 return schema(kind='weather', query='Porto Alegre Brazil')
-            if 'euro' in message or 'câmbio' in message:
+            if 'euro' in message or 'câmbio' in message or 'exchange rate' in message or 'eur/brl' in message:
                 return schema(kind='currency', query='EUR/BRL')
-            queries = [('clássica', 'Clássica Smart touchscreen management'), ('pix', 'Pix receiving bank account'),
+            queries = [('clássica', 'Clássica Smart touchscreen management'), ('smart', 'Clássica Smart touchscreen management'), ('pix', 'Pix receiving bank account'),
                 ('advance', 'receivables advance antecipação fee'), ('antecipação', 'receivables advance antecipação fee'),
                 ('crediário', 'crediário installments issuer'), ('whatsapp', 'WhatsApp Payment Link')]
             return schema(kind='product', query=next((q for key,q in queries if key in message), message))

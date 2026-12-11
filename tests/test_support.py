@@ -47,5 +47,26 @@ def test_escalation_variants(tmp_path, variant, expected):
 def test_unknown_and_no_yesterday():
     agent = CustomerSupportAgent(Model('settlement'), CustomerRepository(Path('data/customers.json')))
     assert agent.run('my sales', 'unknown', NOW).escalation == 'insufficient'
-    later = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
-    assert agent.run("yesterday's sales", 'cliente1988', later).escalation == 'insufficient'
+
+
+def test_future_clock_rebases_yesterday_settlement_and_transactions():
+    agent = CustomerSupportAgent(Model('settlement'), CustomerRepository(Path('data/customers.json')))
+    future = datetime(2027, 1, 9, 12, tzinfo=timezone.utc)
+    result = agent.run("yesterday's sales", 'cliente1988', future)
+    schedule = result.results[0].data['settlement_schedule']
+    transactions = result.results[1].data['recent_transactions']
+    assert result.escalation is None
+    assert len(schedule) == 1
+    assert schedule[0]['sale_date'] == '2027-01-08'
+    assert schedule[0]['deposit_date'] == '2027-01-10'
+    assert all(t['sale_date'] == '2027-01-08' for t in transactions)
+
+
+def test_current_demo_date_has_yesterday_settlement():
+    agent = CustomerSupportAgent(Model('settlement'), CustomerRepository(Path('data/customers.json')))
+    result = agent.run("yesterday's sales", 'cliente1988', datetime(2026, 12, 11, 12, tzinfo=timezone.utc))
+    schedule = result.results[0].data['settlement_schedule']
+    assert result.escalation is None
+    assert len(schedule) == 1
+    assert schedule[0]['sale_date'] == '2026-12-10'
+    assert schedule[0]['deposit_date'] == '2026-12-12'
