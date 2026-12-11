@@ -44,8 +44,8 @@ class KnowledgeAgent:
         candidates = [e for e in candidates if not injection_or_unsafe(e.text)]
         if not candidates:
             return KnowledgeResult(missing=True)
-        # The Frankfurter response has already been validated by `fresh_evidence`: it
-        # contains a positive numeric quote, a bounded quote date, and an HTTPS source.
+        # Frankfurter and Open-Meteo responses have already been validated by `fresh_evidence`:
+        # they contain a positive numeric quote or dated forecast and an HTTPS source.
         # Do not let a model interpret "today" as requiring a same-day bank publication
         # (weekends and holidays commonly have the previous business day's quote).
         authoritative_currency = (
@@ -53,7 +53,12 @@ class KnowledgeAgent:
             and all(e.source.url.startswith('https://api.frankfurter.dev/') for e in candidates)
             and all('quote date ' in e.text and ' = ' in e.text for e in candidates)
         )
-        if authoritative_currency:
+        authoritative_weather = (
+            plan.kind == 'weather'
+            and all(e.source.url.startswith('https://api.open-meteo.com/') for e in candidates)
+            and all(target in e.text for e in candidates)
+        )
+        if authoritative_currency or authoritative_weather:
             indices = list(range(len(candidates)))
         else:
             selection = self.model.structured(

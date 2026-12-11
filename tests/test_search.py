@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from app.search import _currency_quote, search_context, fresh_evidence, DuckDuckGoSearch
+from app.search import _currency_quote, _search_worker, _weather_forecast, search_context, fresh_evidence, DuckDuckGoSearch
 
 NOW = datetime(2026, 12, 10, 1, tzinfo=timezone.utc)  # still Dec 9 in São Paulo
 
@@ -57,6 +57,54 @@ def test_currency_quote_uses_authoritative_api(monkeypatch):
         'body': 'EUR/BRL quote date 2026-12-09: 1 EUR = 6.1893 BRL.',
         'quote_date': '2026-12-09',
     }
+
+
+def test_weather_forecast_uses_open_meteo(monkeypatch):
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {
+                'daily': {
+                    'time': ['2026-12-11'],
+                    'temperature_2m_min': [18.0],
+                    'temperature_2m_max': [23.0],
+                    'weather_code': [61],
+                }
+            }
+
+    def get(url, timeout):
+        assert url.startswith('https://api.open-meteo.com/v1/forecast?')
+        assert 'start_date=2026-12-11' in url and 'end_date=2026-12-11' in url
+        assert timeout == 5
+        return Response()
+
+    monkeypatch.setattr('app.search.httpx.get', get)
+    result = _weather_forecast('Porto Alegre Brazil weather forecast 2026-12-11', 8)
+    assert result['href'].startswith('https://api.open-meteo.com/')
+    assert '2026-12-11' in result['body']
+
+
+def test_weather_falls_back_to_ddgs_when_open_meteo_fails(monkeypatch):
+    class Connection:
+        def __init__(self): self.value = None
+        def send(self, value): self.value = value
+        def close(self): pass
+
+    class Engine:
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def text(self, query, max_results, timelimit):
+            assert max_results == 5 and timelimit == 'd'
+            return [{'href': 'https://weather.example', 'title': 'fallback',
+                     'body': '2026-12-11 Porto Alegre forecast: rain'}]
+
+    monkeypatch.setattr('app.search._weather_forecast', lambda query, timeout: None)
+    monkeypatch.setattr('ddgs.DDGS', lambda timeout: Engine())
+    connection = Connection()
+    _search_worker(connection, 'Porto Alegre weather forecast 2026-12-11', 8)
+    assert connection.value[0]['title'] == 'fallback'
 
 
 def test_failed_search_is_bounded(monkeypatch):

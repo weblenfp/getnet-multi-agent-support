@@ -1,4 +1,4 @@
-"""Bounded DuckDuckGo search with conservative freshness validation."""
+"""Bounded current-information search with conservative freshness validation."""
 from datetime import datetime, timedelta
 from multiprocessing import get_context
 import re
@@ -8,6 +8,8 @@ from app.contracts import Evidence, Source
 
 LOCAL_ZONE = ZoneInfo('America/Sao_Paulo')
 CURRENCY_PAIR = re.compile(r'\b([A-Z]{3})/([A-Z]{3})\b')
+ISO_DATE = re.compile(r'\b\d{4}-\d{2}-\d{2}\b')
+WEATHER_LOCATIONS = {'porto alegre': (-30.0346, -51.2177)}
 
 
 def _currency_quote(pair: str, timeout: float) -> dict | None:
@@ -31,6 +33,42 @@ def _currency_quote(pair: str, timeout: float) -> dict | None:
         return None
 
 
+def _weather_forecast(query: str, timeout: float) -> dict | None:
+    """Fetch a dated forecast from Open-Meteo for a supported requested location."""
+    lowered = query.lower()
+    location = next((name for name in WEATHER_LOCATIONS if name in lowered), None)
+    target_match = ISO_DATE.search(query)
+    if not location or not target_match:
+        return None
+    latitude, longitude = WEATHER_LOCATIONS[location]
+    target = target_match.group()
+    url = (
+        'https://api.open-meteo.com/v1/forecast'
+        f'?latitude={latitude}&longitude={longitude}'
+        '&daily=temperature_2m_max,temperature_2m_min,weather_code'
+        '&timezone=auto'
+        f'&start_date={target}&end_date={target}'
+    )
+    try:
+        response = httpx.get(url, timeout=min(timeout, 5))
+        response.raise_for_status()
+        daily = response.json()['daily']
+        index = daily['time'].index(target)
+        minimum = float(daily['temperature_2m_min'][index])
+        maximum = float(daily['temperature_2m_max'][index])
+        code = int(daily['weather_code'][index])
+        return {
+            'title': f'{location.title()} weather forecast',
+            'href': url,
+            'body': (
+                f'{target} {location.title()} forecast: '
+                f'temperature {minimum:g}-{maximum:g} °C; weather code {code}.'
+            ),
+        }
+    except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+        return None
+
+
 def _search_worker(connection, query, timeout):
     try:
         pair_match = CURRENCY_PAIR.search(query)
@@ -39,7 +77,12 @@ def _search_worker(connection, query, timeout):
             if quote:
                 connection.send([quote])
                 return
-        from duckduckgo_search import DDGS
+        if 'weather forecast' in query.lower():
+            forecast = _weather_forecast(query, timeout)
+            if forecast:
+                connection.send([forecast])
+                return
+        from ddgs import DDGS
         with DDGS(timeout=timeout) as engine:
             connection.send(list(engine.text(query, max_results=5, timelimit='d')))
     except Exception:

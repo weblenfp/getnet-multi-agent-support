@@ -54,6 +54,27 @@ def test_currency_latest_quote_is_accepted_when_quote_is_previous_business_day()
     assert result.evidence
 
 
+def test_open_meteo_weather_is_accepted_as_authoritative():
+    class WeatherSearch:
+        def search(self, query):
+            return [{
+                'title': 'Porto Alegre weather forecast',
+                'href': 'https://api.open-meteo.com/v1/forecast?latitude=-30.0346',
+                'body': '2026-12-11 Porto Alegre forecast: temperature 18-23 °C; weather code 61.',
+            }]
+
+    class ModelWithNoSelection(Model):
+        def structured(self, instruction, payload, schema):
+            if schema is EvidenceSelection:
+                raise AssertionError('authoritative weather evidence should not need model selection')
+            return super().structured(instruction, payload, schema)
+
+    result = KnowledgeAgent(ModelWithNoSelection('weather', 'Porto Alegre Brazil'), None, WeatherSearch()).run(
+        "What's the weather forecast in Porto Alegre tomorrow?", NOW)
+    assert not result.missing
+    assert result.evidence[0].source.url.startswith('https://api.open-meteo.com/')
+
+
 @pytest.mark.parametrize('message,query,claim', PRODUCTS)
 def test_product_cases(tmp_path, message, query, claim):
     index = KnowledgeIndex(tmp_path, HashEmbeddings())

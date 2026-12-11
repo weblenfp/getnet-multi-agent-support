@@ -2,6 +2,8 @@
 
 Python 3.11+ FastAPI service with request-scoped LangGraph orchestration.
 
+Project requirements and implementation tasks are tracked in [OpenSpec](openspec/), including the current [evaluation and source-verification change](openspec/changes/eval-and-source-verifier/).
+
 ## API
 
 `POST /chat` accepts exactly `{"message":"What is Getnet?","user_id":"cliente1988"}`.
@@ -25,6 +27,8 @@ pages, update the prose and curation date, then rebuild the local index when fac
 change. Source citations identify those original pages. No website is scraped at
 startup. Product facts and demo customer records are separate evidence sources.
 
+To check curated source reachability, run `python3 scripts/verify_sources.py`. It prints one JSON result per Markdown file; WAF or bot-challenge responses are reported as `waf` and do not crash the verifier, while malformed metadata and other HTTP failures produce a non-zero exit status.
+
 ## RAG and index lifecycle
 
 Manually curated markdown → paragraph chunks → local multilingual embeddings →
@@ -39,16 +43,17 @@ only when a complete rebuild is needed. Markdown remains the source of truth.
 
 ## Live search
 
-The Knowledge Agent invokes `duckduckgo-search` for current weather, exchange rates,
-and other real-time questions. Calls are capped at five results and the entire search
+The Knowledge Agent uses the keyless Open-Meteo forecast API (`api.open-meteo.com`) as
+an authoritative auxiliary source for supported weather locations, and invokes `ddgs`
+for other current questions and as a weather fallback. Calls are capped at five results and the entire search
 process is terminated after `SEARCH_TIMEOUT` seconds. Relative dates use an injected
 clock in `America/Sao_Paulo`. An unspecified euro quote explicitly defaults to EUR/BRL.
 Citations carry retrieval timestamps; source text must also contain the requested ISO
 date to establish freshness. This conservative policy can hand off when snippets omit
 dates even if the underlying page is current. It never substitutes retrieval time for
 quote time. Search failure, stale results, or inadequate evidence produce a limitation
-and human-handoff response. The requested legacy package is pinned behind an adapter;
-upstream has renamed it to `ddgs`, so migration can happen at that boundary.
+and human-handoff response. The search dependency is imported only behind this adapter
+so provider changes remain localized.
 
 ## Customer records and tools
 
@@ -203,6 +208,8 @@ embedding cache. Submit the ten example requests and manually review answer corr
 source relevance, language, latency and tool traces; dates and live values must match
 that run. Search snippets without trustworthy date information are expected to hand off.
 No paid provider call is made by the offline suite or smoke script.
+
+For a repeatable live run against a started service, use `python3 scripts/run_live_eval.py --delay 1` (override `--base-url`, `--timeout`, or `--output` as needed). The runner creates the output directory and atomically writes `reports/live_eval_results.json` with `C01`–`C10`, status, latency, route/language, handoff, and source-count summaries. It continues after request failures and exits non-zero when any scenario fails; request text, user IDs, answers, headers, and provider payloads are not written to the report.
 
 ## Troubleshooting and limits
 
