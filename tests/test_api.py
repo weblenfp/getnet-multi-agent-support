@@ -44,3 +44,20 @@ def test_unavailable(service):
             r = client.post('/chat', json={'message': message, 'user_id': 'cliente1988'})
             assert r.status_code == 503
             assert r.json()['language'] == language
+
+
+def test_metrics_reflect_requests_without_pii(service):
+    with TestClient(create_app(service)) as client:
+        first = client.post('/chat', json={'message': 'What is Getnet?', 'user_id': 'cliente1988'})
+        second = client.get('/metrics')
+        metrics = second.json()
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert metrics['total_requests'] == 1
+    assert metrics['routes'] == {'KNOWLEDGE': 1}
+    assert metrics['handoffs'] == 0
+    assert metrics['handoff_rate'] == 0.0
+    assert metrics['errors'] == {}
+    assert metrics['latency_ms']['average'] >= 0
+    assert metrics['latency_ms']['p95'] >= 0
+    assert 'cliente1988' not in second.text and 'What is Getnet?' not in second.text

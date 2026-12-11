@@ -1,7 +1,6 @@
 # Getnet Multi-Agent Support
 
-Request-scoped multi-agent customer support API built with **Python 3.11+**, **FastAPI**, **LangGraph**, and **ChromaDB**.
-Requirements, architectural decisions, and verifiable scenarios are documented in [OpenSpec](openspec/specs/) and the archived [evaluation & source-verification change](openspec/changes/archive/2026-12-10-eval-and-source-verifier/).
+Request-scoped customer support API built with Python 3.11+, FastAPI, LangGraph, and ChromaDB. Requirements live in [openspec/specs](openspec/specs/).
 
 ## Architecture
 
@@ -10,47 +9,68 @@ GuardrailNode → RouterNode → KnowledgeAgent ───────┐
       │             │             │ (HYBRID)     │
       │             └─────→ CustomerSupportAgent ┤
       │                                         ↓
-      │                               HumanHandoffNode (when needed)
-      └── blocked ─────────────────────→ ResponseFinalizer → JSON
+      └── blocked ───────────────→ HumanHandoffNode → ResponseFinalizer → JSON
 ```
 
-- **Orchestration:** Four core routing/specialist nodes (`RouterNode`, `KnowledgeAgent`, `CustomerSupportAgent`, and `HumanHandoffNode`) coordinate over typed, request-scoped state (`recursion_limit: 10`, zero cross-request memory). `HumanHandoffNode` only populates the structured handoff contract and stops before external ticket dispatch.
-- **Deterministic vs. LLM boundaries:** Input validation (Pydantic), injection filtering, language detection, `user_id` binding, `America/Sao_Paulo` relative-date resolution, URL/freshness checks, and WMO weather code descriptions run deterministically; LLM calls handle intent routing, contextual policy checks, and grounded synthesis.
+The four specialist/routing nodes are:
 
-## API Contract
+- `RouterNode` classifies a request as `KNOWLEDGE`, `SUPPORT`, or `HYBRID`.
+- `KnowledgeAgent` performs grounded product and live-information retrieval.
+- `CustomerSupportAgent` uses read-only, user-bound customer tools for settlements, terminals, and transactions.
+- `HumanHandoffNode` returns a structured escalation reason and next step when evidence is insufficient or a safe answer is unavailable.
 
-- **`POST /chat`** — Accepts `{"message": "<non-empty, <=8000 chars>", "user_id": "<non-empty, <=128 chars>"}` (extra fields rejected with `422`).
-- **Response (`200 OK`):** Returns `request_id`, `answer` (in the input language; defaults to `pt`), `route` (`KNOWLEDGE | SUPPORT | HYBRID | BLOCKED`), `sources`, and `handoff: {required, reason, next_step}`.
-- **Health & Docs:** `GET /health` and interactive OpenAPI at `/docs`. Upstream/model failures return `503`.
+`ResponseFinalizer` produces the typed response. There is no external ticket creation in this service.
 
-## Knowledge & Tools
+### Deterministic and LLM boundaries
 
-| Layer | Source / Implementation | Notes |
-| :--- | :--- | :--- |
-| **Product RAG** | `data/knowledge_base/*.md` → ChromaDB | Pre-curated Getnet docs; `paraphrase-multilingual-MiniLM-L12-v2` runs offline at runtime (`EMBEDDING_OFFLINE=true`). |
-| **Live Data** | Open-Meteo, Frankfurter API, `ddgs` | Open-Meteo (with WMO weather mapping) for weather, `api.frankfurter.dev` for `EUR/BRL`, `ddgs` (max 5 results) for general queries. |
-| **Customer Tools** | `data/customers.json` (read-only) | `get_settlement_schedule`, `get_terminal_diagnostics`, and `get_recent_transactions` bound strictly to request `user_id`. |
+Pydantic validation, blank/length checks, route and tool wiring, prompt-injection filters, language detection, `user_id` binding, Sao Paulo relative-date resolution, URL freshness checks, WMO weather descriptions, source citation, and handoff policy are deterministic. LLM calls are limited to safety classification, intent routing, and grounded answer synthesis/verification. The finalizer rejects unsupported claims and can repair answer language before returning JSON.
 
-## Security & Observability
+## RAG and tools
 
-- **Isolation & Guardrails:** Pydantic boundary validation, deterministic + LLM prompt-injection filtering, read-only customer tools bound strictly to request `user_id` (never model-supplied), and non-root container execution (`UID 10001`).
-- **Sanitized Telemetry (`getnet.trace`):** Structured JSON logs correlate node execution, route, latency, and tool availability via `request_id` while omitting raw messages, user IDs, financial values, and provider payloads.
+The product knowledge path is explicit:
+
+```text
+Ingestion [curated MD + optional --fetch-urls]
+  → Storage [ChromaDB]
+  → Retrieval [semantic + Open-Meteo WMO / Frankfurter / ddgs]
+  → Generation [ResponseFinalizer]
+```
+
+Curated Markdown under `data/knowledge_base/` is the default source of truth. Each file has `source_url`, `title`, and `curated_at` frontmatter. `python -m app.retrieval` is offline-safe and ingests those local files. `python -m app.retrieval --fetch-urls` opts into fetching each HTTPS `source_url` with Python's standard-library `urllib.request` and `html.parser`; scripts and page chrome are removed. HTTP 403/WAF, timeout, URL, decoding, or empty-content failures fall back to the local curated body while retaining the original `source_url` metadata.
+
+ChromaDB stores local embeddings and metadata. Semantic retrieval returns the closest grounded chunks. Open-Meteo supplies weather forecasts with deterministic WMO descriptions, Frankfurter supplies `EUR/BRL` quotes, and `ddgs` supports bounded general search. These live tools are read-only and degrade to handoff when required data is unavailable.
+
+### Prompt and read-only tool design
+
+Prompts state the allowed scope, require answers to use only supplied evidence/tool results, treat retrieved text as untrusted data, and prohibit invented amounts, dates, fees, actions, or tickets. Customer tools receive the request-scoped `user_id` from the validated API request; the model cannot choose another identity. Tool payloads are sanitized before they enter `getnet.trace`.
+
+## API and observability
+
+- `POST /chat` accepts a non-empty message (maximum 8,000 characters) and non-empty `user_id` (maximum 128 characters). Extra fields are rejected.
+- `GET /health` returns `{"status":"ok"}`.
+- `GET /metrics` returns in-memory, thread-safe, PII-free totals: requests, counts by route, handoffs and handoff rate, HTTP error counts, and average/p95 latency in milliseconds. It intentionally excludes messages, user IDs, and request IDs.
+- `getnet.trace` emits structured JSON for node timing, route, tool availability, and request completion. Logs omit raw messages, user IDs, financial values, and provider payloads.
+
+For production, scrape `/metrics` behind the service boundary or export the same fields to the platform metrics backend. Alert on sustained 5xx/error-rate increases, p95 latency above the agreed SLO, handoff-rate changes, and zero traffic/health failures. Retain sanitized trace logs for correlation and audit, with access controls and bounded retention. The in-memory endpoint resets on process restart and is intended as a lightweight baseline, not a replacement for durable metrics storage.
 
 ## Quickstart
 
-### Docker (Recommended)
+### Docker
 
 ```sh
-cp .env.example .env   # Set OPENAI_API_KEY (and optional OPENAI_BASE_URL / OPENAI_MODEL)
+cp .env.example .env                 # Set OPENAI_API_KEY and optional model/base URL
 docker compose up --build -d
 curl -s http://localhost:8000/health
+curl -s http://localhost:8000/metrics
 curl -s -X POST http://localhost:8000/chat \
   -H 'Content-Type: application/json' \
   -d '{"message":"What is the difference between Get Clássica and Get Smart?","user_id":"cliente1988"}'
 docker compose down
 ```
 
-### Local Development
+The Docker runtime uses the curated corpus and does not fetch URLs during startup.
+
+### Local
 
 ```sh
 python3.12 -m venv .venv && . .venv/bin/activate
@@ -60,23 +80,21 @@ EMBEDDING_OFFLINE=false python -m app.retrieval
 uvicorn app.api:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
-## Verification & Scenarios
+Use `EMBEDDING_OFFLINE=false` only when preparing a missing local embedding model. Once cached, the normal runtime remains offline-safe.
 
-- **Offline Test Suite:** `.venv/bin/python -m pytest` (covers all 10 mandatory scenarios `C01`–`C10`, security/injection, language repair, isolation, and log privacy without external keys).
-- **Container Smoke Test:** `docker build -t getnet-support:local . && python3.12 scripts/container_smoke.py`
-- **Source & Live Evals:**
-  - `python3 scripts/verify_sources.py` — Validates `source_url` reachability (`ok` / `waf`) without scraping at startup.
-  - `python3 scripts/run_live_eval.py --delay 1` — Runs `C01`–`C10` against a live server and writes sanitized metrics to `reports/live_eval_results.json`.
+## Verification
 
-| ID | Scenario | Route / Behavior |
-| :--- | :--- | :--- |
-| **C01** | Get Clássica vs. Get Smart | `KNOWLEDGE` — Curated RAG comparison + citations |
-| **C02** | Weather in Porto Alegre tomorrow | `KNOWLEDGE` — Open-Meteo + WMO description + `America/Sao_Paulo` date |
-| **C03** | Yesterday's sales deposit | `SUPPORT` — Settlement & transaction tools + relative date filter |
-| **C04** | Pix receiving account | `KNOWLEDGE` — Curated RAG rules & conditions |
-| **C05** | Terminal won't connect | `SUPPORT` — Wi-Fi diagnostic steps (no false handoff) |
-| **C06** | Receivables advance | `KNOWLEDGE` — Curated RAG rules & fee qualifications |
-| **C07** | Euro exchange rate today | `KNOWLEDGE` — Frankfurter `EUR/BRL` quote + date |
-| **C08** | Transaction decline error | `SUPPORT` — Diagnostics + recorded `issuer_declined` reason only |
-| **C09** | Crediário installments | `KNOWLEDGE` — Curated RAG (up to 48x + issuer rules) |
-| **C10** | WhatsApp Payment Link | `KNOWLEDGE` — Curated RAG workflow & product distinction |
+Run the complete offline suite with `.venv/bin/python -m pytest`. It covers the ten scenarios `C01`–`C10`, isolation, safety, language repair, source citations, trace privacy, URL ingestion/fallback, and `/metrics`.
+
+Additional checks:
+
+```sh
+python3 scripts/verify_sources.py
+python3 scripts/run_live_eval.py --delay 1
+docker build -t getnet-support:local .
+python3 scripts/container_smoke.py
+```
+
+`verify_sources.py` reports source reachability as `ok` or `waf` without scraping at API startup. `run_live_eval.py` runs `C01`–`C10` against a live server and writes sanitized results to `reports/live_eval_results.json`.
+
+The scenario set includes product comparison, Porto Alegre weather, settlement timing, Pix, terminal connectivity, receivables advance, EUR/BRL, transaction decline diagnostics, crediário installments, and Payment Link. The intended outcomes exercise both specialist routes and the HYBRID path.
