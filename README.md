@@ -49,6 +49,7 @@ Prompts state the allowed scope, require answers to use only supplied evidence/t
 - `POST /chat` accepts a non-empty message (maximum 8,000 characters) and non-empty `user_id` (maximum 128 characters). Extra fields are rejected.
 - `GET /health` returns `{"status":"ok"}`.
 - `GET /metrics` returns in-memory, thread-safe, PII-free totals: requests, counts by route, handoffs and handoff rate, HTTP error counts, and average/p95 latency in milliseconds. It intentionally excludes messages, user IDs, and request IDs.
+- `GET /dashboard` serves an offline dark-mode observability dashboard that polls `/metrics` every three seconds.
 - `getnet.trace` emits structured JSON for node timing, route, tool availability, and request completion. Logs omit raw messages, user IDs, financial values, and provider payloads.
 
 For production, scrape `/metrics` behind the service boundary or export the same fields to the platform metrics backend. Alert on sustained 5xx/error-rate increases, p95 latency above the agreed SLO, handoff-rate changes, and zero traffic/health failures. Retain sanitized trace logs for correlation and audit, with access controls and bounded retention. The in-memory endpoint resets on process restart and is intended as a lightweight baseline, not a replacement for durable metrics storage.
@@ -62,6 +63,7 @@ cp .env.example .env                 # Set OPENAI_API_KEY and optional model/bas
 docker compose up --build -d
 curl -s http://localhost:8000/health
 curl -s http://localhost:8000/metrics
+# Open http://localhost:8000/dashboard for the offline observability dashboard.
 curl -s -X POST http://localhost:8000/chat \
   -H 'Content-Type: application/json' \
   -d '{"message":"What is the difference between Get Clássica and Get Smart?","user_id":"cliente1988"}'

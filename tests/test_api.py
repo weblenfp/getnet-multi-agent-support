@@ -80,3 +80,14 @@ def test_infrastructure_probes_are_excluded_from_metrics_and_trace(service, capl
     events = [json.loads(record.message) for record in caplog.records
               if record.name == 'getnet.trace']
     assert not any(event.get('route') == 'UNKNOWN' for event in events)
+
+
+def test_dashboard_is_offline_html_and_excluded_from_metrics(service):
+    with TestClient(create_app(service)) as client:
+        dashboard = client.get('/dashboard')
+        metrics = client.get('/metrics')
+
+    assert dashboard.status_code == 200
+    assert dashboard.headers['content-type'].startswith('text/html')
+    assert 'setInterval(refresh, 3000)' in dashboard.text
+    assert metrics.json()['total_requests'] == 0
