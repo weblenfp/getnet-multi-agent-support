@@ -1,0 +1,117 @@
+{
+  "generated_at": "2026-12-11T01:49:11.307160+00:00",
+  "base_url": "http://127.0.0.1:8001",
+  "delay_seconds": 1.0,
+  "scenarios": [
+    {
+      "scenario_id": "C01",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 10589.72,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C02",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 9462.75,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C03",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 8431.35,
+      "route": "SUPPORT",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 0,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C04",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 10798.32,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 2,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C05",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 7713.11,
+      "route": "SUPPORT",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 0,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C06",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 12054.05,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C07",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 6872.57,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C08",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 7980.83,
+      "route": "SUPPORT",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 0,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C09",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 8535.9,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    },
+    {
+      "scenario_id": "C10",
+      "ok": true,
+      "status_code": 200,
+      "elapsed_ms": 8809.72,
+      "route": "KNOWLEDGE",
+      "language": "en",
+      "handoff_required": false,
+      "source_count": 1,
+      "error_type": null
+    }
+  ]
+}

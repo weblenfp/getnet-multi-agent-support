@@ -84,6 +84,7 @@ def test_weather_forecast_uses_open_meteo(monkeypatch):
     result = _weather_forecast('Porto Alegre Brazil weather forecast 2026-12-11', 8)
     assert result['href'].startswith('https://api.open-meteo.com/')
     assert '2026-12-11' in result['body']
+    assert 'slight rain (WMO weather code 61)' in result['body']
 
 
 def test_weather_falls_back_to_ddgs_when_open_meteo_fails(monkeypatch):

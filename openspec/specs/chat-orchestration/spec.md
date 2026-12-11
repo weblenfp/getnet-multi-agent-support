@@ -49,6 +49,16 @@ The service SHALL require handoff for diagnosed hardware faults, account blocks,
 ### Requirement: Reproducible operation and observability
 The service SHALL ship Dockerfile, Docker Compose configuration, README setup/API/test instructions, and automated tests. Structured logs SHALL include request ID, node/route, duration, and tool or handoff outcome without raw messages, secrets, or customer records.
 
+The OpenAI-compatible model adapter SHALL preserve provider-specific model configuration and SHALL normalize known legacy Google AI Studio model identifiers only when the configured base URL is Google AI Studio. For Gemini 4 Hydrogen, structured calls SHALL use a reasoning/output-token configuration that leaves budget for visible JSON content.
+
 #### Scenario: Container operation
 - **WHEN** an operator follows README configuration and runs Docker Compose
 - **THEN** the chat endpoint is reachable and a request can be traced through sanitized structured logs
+
+#### Scenario: Legacy Google AI Studio model
+- **WHEN** Google AI Studio is configured with the legacy `gemini-2.5-flash` identifier
+- **THEN** the adapter uses the supported `gemini-3.5-flash` identifier without retrying the failed request or changing model names for other providers
+
+#### Scenario: Gemini 4 Hydrogen structured response
+- **WHEN** a structured model call is made with Google AI Studio's `gemini-4-hydrogen`
+- **THEN** the adapter uses low reasoning and a sufficient completion budget so the provider returns visible JSON rather than an empty content field

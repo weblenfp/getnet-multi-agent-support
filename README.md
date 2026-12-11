@@ -2,7 +2,7 @@
 
 Python 3.11+ FastAPI service with request-scoped LangGraph orchestration.
 
-Project requirements and implementation tasks are tracked in [OpenSpec](openspec/), including the current [evaluation and source-verification change](openspec/changes/eval-and-source-verifier/).
+Project requirements and implementation tasks are tracked in [OpenSpec](openspec/), including the current [evaluation and source-verification change](openspec/changes/archive/2026-12-10-eval-and-source-verifier/).
 
 ## API
 
@@ -91,8 +91,11 @@ GuardrailNode → RouterNode → KnowledgeAgent ───────┐
       └── blocked ─────────────────────→ ResponseFinalizer → JSON
 ```
 
-The four main agents communicate through typed request-scoped LangGraph state: input,
+The four main agents are `RouterNode`, `KnowledgeAgent`, `CustomerSupportAgent`, and
+`HumanHandoffNode`. They communicate through typed request-scoped LangGraph state: input,
 bound identity, language, clock, route, evidence, customer results, and escalation.
+`HumanHandoffNode` only populates the structured handoff contract; it stops before any
+external ticket dispatch or human contact.
 HYBRID runs knowledge then support and produces one response. No checkpointer or
 cross-request conversation memory is used. The graph has a ten-step execution bound.
 Guardrails combine deterministic unsafe/injection checks and a structured model policy
