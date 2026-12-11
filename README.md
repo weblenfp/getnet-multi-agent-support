@@ -31,6 +31,11 @@ GuardrailNode → RouterNode → KnowledgeAgent ───────┐
 | **Live Data** | Open-Meteo, Frankfurter API, `ddgs` | Open-Meteo (with WMO weather mapping) for weather, `api.frankfurter.dev` for `EUR/BRL`, `ddgs` (max 5 results) for general queries. |
 | **Customer Tools** | `data/customers.json` (read-only) | `get_settlement_schedule`, `get_terminal_diagnostics`, and `get_recent_transactions` bound strictly to request `user_id`. |
 
+## Security & Observability
+
+- **Isolation & Guardrails:** Pydantic boundary validation, deterministic + LLM prompt-injection filtering, read-only customer tools bound strictly to request `user_id` (never model-supplied), and non-root container execution (`UID 10001`).
+- **Sanitized Telemetry (`getnet.trace`):** Structured JSON logs correlate node execution, route, latency, and tool availability via `request_id` while omitting raw messages, user IDs, financial values, and provider payloads.
+
 ## Quickstart
 
 ### Docker (Recommended)
